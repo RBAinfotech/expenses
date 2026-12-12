@@ -51,7 +51,7 @@ h2{margin:0;font-size:16px;font-weight:700}
 .pill{font-size:12px;font-weight:600;background:rgba(255,255,255,.14);padding:5px 10px;border-radius:999px;white-space:nowrap}
 .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.big strong{font-size:38px;font-weight:800;letter-spacing:-.03em}.big span{font-size:15px;color:var(--onp);font-weight:500}
 .segbar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.14);gap:2px}.segbar div{height:100%}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stats .k{font-size:11px;color:var(--onp);font-weight:500}.stats .v{font-size:16px;font-weight:700;margin-top:2px}.stats .sb{font-size:11px;color:var(--onp);margin-top:1px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stats .k{font-size:11px;color:var(--onp);font-weight:500}.stats .v{font-size:16px;font-weight:700;margin-top:2px}.big3{display:flex;flex-direction:column;gap:0;margin:12px 0}.big3>div{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.14)}.big3>div:last-child{border-bottom:0}.big3 .k{font-size:15px}.big3 .v{font-size:22px;margin:0;letter-spacing:-.02em}.big3>div:last-child .v{font-size:28px}.stats .sb{font-size:11px;color:var(--onp);margin-top:1px}
 .alert{background:var(--card);border-radius:18px;padding:10px 14px;display:flex;align-items:center;gap:12px;border:1px solid #F3D3C6;color:var(--ink)}
 .alert.info{border-color:#CFE0DA}.alert .t{flex:1;font-size:13px;line-height:1.35}.alert .go{font-size:13px;font-weight:700;color:var(--over-ink);padding:10px 4px;background:none;border:0;white-space:nowrap}.alert.info .go{color:var(--primary)}
 .tile{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}.tile.s{width:36px;height:36px;border-radius:12px}.tile.xs{width:30px;height:30px;border-radius:10px}
@@ -497,11 +497,11 @@ function nav(on){const rv=reviewList().length;const it=(h,n,i,l)=>`<a href="#${h
 const monthNav=()=>`<span class="mon"><button data-act="mon" data-k="-1" aria-label="Previous month">${ic('l',18,2.2)}</button><span>${esc(monLabel(cur))}${SD()>1?`<small style="display:block;font-size:11px;font-weight:500;opacity:.75">${cycLabel(cur)}</small>`:''}</span><button data-act="mon" data-k="1" aria-label="Next month" ${cur>=curM()?'disabled style="opacity:.3"':''}>${ic('r',18,2.2)}</button></span>`;
 
 function vHome(){
- const L=monthTx(cur),ex=L.filter(isExp),out=sum(ex),sv=sum(ex.filter(x=>isSave(x.c))),sp=out-sv,I=incOf(L),B=budget(),isNow=cur===curM();
+ const L=monthTx(cur),ex=L.filter(isExp),out=sum(ex),I=incOf(L),B=budget(),isNow=cur===curM();
  const dl=isNow?daysLeft(cur):0;
- const cap=I||B,left=cap-out;
+ const left=I-out;
  const g={};ex.forEach(x=>g[x.c]=(g[x.c]||0)+x.a);
- const segs=Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="width:${(v/Math.max(cap,out,1)*100).toFixed(2)}%;background:${colorOf(c).seg}"></div>`).join('');
+ const segs=Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="width:${(v/Math.max(I,out,1)*100).toFixed(2)}%;background:${colorOf(c).seg}"></div>`).join('');
  const rv=reviewList().length;
  const over=cats().filter(c=>c.limit&&(g[c.name]||0)>c.limit).sort((a,b)=>((g[b.name]-b.limit)-(g[a.name]-a.limit)));
  const near=cats().filter(c=>c.limit&&!isSave(c.name)&&!/\bemi\b|loan/i.test(c.name)&&(g[c.name]||0)<=c.limit&&(g[c.name]||0)/c.limit*100>=META.warn);
@@ -513,14 +513,12 @@ function vHome(){
   <a class="avs" href="#more" aria-label="Family members">${nm.slice(0,4).map(m=>avatar(m.id)).join('')}</a></header>
  <section class="hero" aria-label="This month">
   <div class="row">${monthNav()}${isNow?`<span class="pill">${dl} day${dl>1?'s':''} left</span>`:''}</div>
-  <div class="big"><strong class="num">${inr(sp)}</strong><span>spent${META.budgetSet&&B?' of '+inr(B)+' budget':''}</span></div>
-  <div class="segbar" role="img" aria-label="Spending by category">${segs}</div>
-  <div class="stats">
+  <div class="stats big3">
    <div><div class="k">Income</div><div class="v num">${inr(I)}</div></div>
-   <div><div class="k">Saved</div><div class="v num">${inr(sv)}</div><div class="sb">${sv?'Chit, funds…':'–'}</div></div>
-   <div><div class="k">${cap?(left<0?'Overspent':'Left to spend'):'Left'}</div><div class="v num" style="${cap&&left<0?'color:#FFC9B3':''}">${cap?inr(Math.abs(left)):'–'}</div>
-    <div class="sb">${!cap?'Add income or limits':left<0?(I?'more than income':'over budget'):isNow?inr(left/dl)+'/day · '+dl+'d':I?'of income':'of budget'}</div></div>
+   <div><div class="k">Spent</div><div class="v num">${inr(out)}</div></div>
+   <div><div class="k">Left to spend</div><div class="v num" style="${left<0?'color:#FFC9B3':''}">${left<0?'−':''}${inr(Math.abs(left))}</div></div>
   </div>
+  <div class="segbar" role="img" aria-label="Spending by category">${segs}</div>
  </section>
  ${rv?`<a class="alert info" href="#review"><span class="tile xs" style="background:var(--primary-soft);color:var(--primary)">${ic('inbox',17)}</span><span class="t"><b>${rv} bank transaction${rv>1?'s':''}</b> to sort into categories</span><span class="go">Review</span></a>`:''}
  ${deferredInstall?`<div class="alert info"><span class="tile xs" style="background:var(--primary-soft);color:var(--primary)">${ic('phone',17)}</span><span class="t">Install the app on this phone for one-tap access and SMS sharing</span><button class="go" data-act="install">Install</button></div>`:''}
