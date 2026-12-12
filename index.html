@@ -384,7 +384,7 @@ async function importCategorySheet(file){
   META.cats=[...next,...kept];
   META.sheetLimits=Object.fromEntries(next.map(c=>[c.name,c.limit]));
   META.sheet={file:file.name,sheet:res.sheet,at:Date.now(),count:next.length,mode:res.mode,months:res.months||0};
-  if(!META.budgetSet){const s=next.reduce((a,c)=>a+c.limit,0);if(s>0)META.budget=s}
+  syncBudget();
   for(const x of TX.values())if(x.r)classify(x);
   for(const x of pending)if(x.r)classify(x);
   persist();ui.busy='';
@@ -442,7 +442,7 @@ function loadLocal(){
  try{const o=JSON.parse(localStorage.getItem(LK)||'{}');(o.tx||[]).forEach(x=>TX.set(x.id,x));RULES=o.rules||{};META=o.meta||{}}catch(e){}
  if(!Array.isArray(META.cats)||!META.cats.length)META.cats=DEFAULT_CATS.map(n=>({name:n,limit:0,kw:[]}));
  if(!Array.isArray(META.members)||!META.members.length)META.members=[{id:'m1',name:'Me'}];
- if(!META.warn)META.warn=80;if(!META.gmail)META.gmail={clientId:'',query:'',last:0};
+ if(!META.warn)META.warn=80;if(!META.budgetSet)META.budget=0;if(!META.gmail)META.gmail={clientId:'',query:'',last:0};
  const have=new Set(allCats());for(const x of TX.values())if(x.c&&!have.has(x.c)){META.cats.push({name:x.c,limit:0,kw:[]});have.add(x.c)}}
 function persist(){try{localStorage.setItem(LK,JSON.stringify({tx:[...TX.values()],rules:RULES,meta:META}))}catch(e){toast('Could not save. Phone storage may be full.')}}
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
@@ -536,8 +536,21 @@ function vLimits(){
   <div class="wr"><span class="k">Warn me at</span><div style="display:flex;gap:6px">${[75,80,90].map(v=>`<button class="chip ${META.warn===v?'on':''}" data-act="warn" data-v="${v}" aria-pressed="${META.warn===v}">${v}%</button>`).join('')}</div></div>
  </section>
  <section class="card" style="gap:8px">
-  ${cats().map((c,i)=>{const s=status(catSum(L,c.name),c.limit);return `<div class="lrow">${tile(c.name,'s')}<div class="b"><div class="nm">${esc(c.name)}</div><div class="st" style="color:${s.col}">${s.txt}</div></div>
+  <div class="ch"><h2>Categories</h2><button class="lk" data-act="editCats" aria-pressed="${!!ui.editCats}">${ui.editCats?'Done editing':'Edit'}</button></div>
+  ${ui.editCats?`<p class="hint">Rename a category, add payee keywords (comma-separated) so bank transactions go there automatically, or delete it.</p>`:''}
+  ${cats().map((c,i)=>{const s=status(catSum(L,c.name),c.limit);
+   if(ui.editCats){const n=[...TX.values()].filter(x=>x.c===c.name).length;return `<div class="lrow" style="align-items:flex-start">${tile(c.name,'s')}<div class="b" style="display:flex;flex-direction:column;gap:6px">
+    <input class="in" data-change="cname" data-i="${i}" value="${esc(c.name)}" maxlength="30" aria-label="Category name">
+    <input class="in" data-change="ckw" data-i="${i}" value="${esc((c.kw||[]).join(', '))}" placeholder="Keywords, e.g. swiggy, zomato" aria-label="${esc(c.name)} keywords" style="font-size:14px;min-height:40px">
+    <span class="st" style="color:var(--muted)">${n} transaction${n===1?'':'s'}</span></div>
+    <button class="ib" style="background:var(--over-soft);color:var(--over-ink)" data-act="cdel" data-i="${i}" aria-label="Delete ${esc(c.name)}" ${cats().length<2?'disabled':''}>${ic('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',18)}</button></div>`}
+   return `<div class="lrow">${tile(c.name,'s')}<div class="b"><div class="nm">${esc(c.name)}</div><div class="st" style="color:${s.col}">${s.txt}</div></div>
    <div class="step"><button data-act="lim" data-i="${i}" data-d="-500" aria-label="Lower ${esc(c.name)} limit">−</button><input data-change="limset" data-i="${i}" type="number" inputmode="numeric" min="0" step="500" value="${c.limit||0}" aria-label="${esc(c.name)} monthly limit"><button data-act="lim" data-i="${i}" data-d="500" aria-label="Raise ${esc(c.name)} limit">+</button></div></div>`}).join('')}
+  <form data-form="cadd" class="lrow" style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
+   <span class="tile s" style="background:var(--primary-soft);color:var(--primary)">${ic('plus',18,2.2)}</span>
+   <div class="b" style="display:flex;gap:8px"><input class="in" name="name" placeholder="New category name" maxlength="30" aria-label="New category name" style="flex:1.6"><input class="in" name="limit" type="number" inputmode="numeric" min="0" step="500" placeholder="Limit ₹" aria-label="Monthly limit for the new category" style="flex:1"></div>
+   <button class="btn p s" type="submit">Add</button>
+  </form>
  </section>
  <p class="hint">${META.sheet?`Categories come from <b>${esc(META.sheet.file)}</b> (${esc(META.sheet.sheet)}). Load the sheet again in Family › Excel sheet after you change it.`:'Load your categories and limits from the family Excel sheet in Family › Excel sheet.'}</p>
  <div class="acts"><button class="btn g f" data-act="resetLimits">${META.sheetLimits?'Reset to sheet':'Clear limits'}</button><a class="btn p f" href="#home" style="flex:2">Done</a></div>`}
@@ -693,7 +706,16 @@ const A={
  mon:el=>{const k=+el.dataset.k;const n=shiftM(cur,k);if(n>today.slice(0,7))return;cur=n;render()},
  install:async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice.catch(()=>{});deferredInstall=null;render()},
  warn:el=>{META.warn=+el.dataset.v;persist();render()},
- lim:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,(c.limit||0)+ +el.dataset.d);persist();render()},
+ lim:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,(c.limit||0)+ +el.dataset.d);syncBudget();persist();render()},
+ editCats:()=>{ui.editCats=!ui.editCats;render()},
+ cdel:el=>{const i=+el.dataset.i,c=cats()[i];if(!c||cats().length<2)return;
+  const others=catNames().filter(n=>n!==c.name);const to=others.find(n=>/^others?$/i.test(n))||others.find(n=>/^(my|general|misc|household)/i.test(n))||others[0];
+  const n=[...TX.values()].filter(x=>x.c===c.name).length;
+  if(!confirm(n?`Delete “${c.name}”? Its ${n} transaction${n>1?'s':''} will move to “${to}”.`:`Delete “${c.name}”?`))return;
+  for(const x of TX.values())if(x.c===c.name)x.c=to;
+  for(const k in RULES)if(RULES[k]===c.name)delete RULES[k];
+  if(META.sheetLimits)delete META.sheetLimits[c.name];
+  META.cats.splice(i,1);if(ui.fcat===c.name)ui.fcat='';syncBudget();persist();render();toast(`Deleted ${c.name}${n?` · ${n} moved to ${to}`:''}`)},
  resetLimits:()=>{META.cats.forEach(c=>c.limit=META.sheetLimits?(META.sheetLimits[c.name]||0):0);persist();render();toast(META.sheetLimits?'Limits reset to your Excel sheet':'Limits cleared')},
  atype:el=>{const A2=ui.add;A2.t=el.dataset.t;if(A2.t==='cr'&&A2.c!==XF)A2.c=INC;else if(A2.t==='dr'&&A2.c===INC)A2.c=fallbackCat();render()},
  acat:el=>{ui.add.c=el.dataset.c;render()},
@@ -735,7 +757,13 @@ const A={
 };
 const CH={
  budget:el=>{const v=Math.max(0,Math.round(+el.value||0));META.budget=v;META.budgetSet=v>0;persist();render()},
- limset:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,Math.round(+el.value||0));persist();render()},
+ limset:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,Math.round(+el.value||0));syncBudget();persist();render()},
+ cname:el=>{const c=cats()[+el.dataset.i],nn=el.value.trim().replace(/\s+/g,' ').slice(0,30),err=badName(nn,c.name);
+  if(err){el.value=c.name;return toast(err)}if(nn===c.name)return;
+  const old=c.name;c.name=nn;for(const x of TX.values())if(x.c===old)x.c=nn;for(const k in RULES)if(RULES[k]===old)RULES[k]=nn;
+  if(META.sheetLimits&&old in META.sheetLimits){META.sheetLimits[nn]=META.sheetLimits[old];delete META.sheetLimits[old]}
+  if(ui.fcat===old)ui.fcat=nn;persist();render();toast(`Renamed to ${nn}`)},
+ ckw:el=>{const c=cats()[+el.dataset.i];c.kw=el.value.split(/[,;|\/]/).map(norm).filter(Boolean);for(const x of TX.values())if(x.r)classify(x);persist();toast(c.kw.length?`${c.name}: ${c.kw.length} keyword${c.kw.length>1?'s':''} saved`:'Keywords cleared')},
  mname:el=>{const m=META.members[+el.dataset.i];m.name=el.value.trim().slice(0,20)||m.name;persist();render()},
  bankMember:el=>{META.bankMember=el.value;persist()},
  gid:el=>{META.gmail.clientId=el.value.trim();gToken=null;persist();render()},
@@ -750,9 +778,17 @@ const CH={
    if(o.meta&&Array.isArray(o.meta.cats)){const keepG=META.gmail;META={...META,...o.meta,gmail:{...keepG,...(o.meta.gmail||{})}}}
    loadFix();persist();render();toast(`Restored ${n} transactions`)}catch(e){toast('That file is not a backup from this app.')}}
 };
+function syncBudget(){if(!META.budgetSet)META.budget=0}
+function badName(n,self){if(!n)return 'Type a category name.';const l=n.toLowerCase();
+ if(l===INC.toLowerCase()||l===XF.toLowerCase())return `“${n}” is reserved. Choose another name.`;
+ if(META.cats.some(c=>c.name.toLowerCase()===l&&c.name!==self))return `There is already a category called “${n}”.`;return ''}
 function loadFix(){const have=new Set(allCats());for(const x of TX.values())if(x.c&&!have.has(x.c)){META.cats.push({name:x.c,limit:0,kw:[]});have.add(x.c)}}
 const app=$('#app');
 app.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f){e.preventDefault();f(el)}});
+app.addEventListener('submit',e=>{const f=e.target.closest('[data-form="cadd"]');if(!f)return;e.preventDefault();
+ const name=f.elements.name.value.trim().replace(/\s+/g,' ').slice(0,30),limit=Math.max(0,Math.round(+f.elements.limit.value||0)),err=badName(name);
+ if(err){toast(err);f.elements.name.focus();return}
+ META.cats.push({name,limit,kw:[]});syncBudget();persist();render();toast(`Added ${name}${limit?` with a ${inr(limit)} limit`:''}`)});
 app.addEventListener('change',e=>{const el=e.target.closest('[data-change]');if(el&&CH[el.dataset.change])CH[el.dataset.change](el)});
 app.addEventListener('input',e=>{const t=e.target;
  if(t.id==='q'){ui.q=t.value;fillList();return}
