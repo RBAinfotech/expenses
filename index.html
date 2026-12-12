@@ -79,7 +79,7 @@ h2{margin:0;font-size:16px;font-weight:700}
 .btn{min-height:52px;border-radius:16px;border:0;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;text-align:center;line-height:1.2}
 .btn.p{background:var(--primary);color:#fff}.btn.g{background:#fff;border:1px solid #D9D5CB;color:var(--ink)}.btn.d{background:#fff;border:1px solid #F3D3C6;color:var(--over-ink)}
 .btn.f{flex:1}.btn.s{min-height:44px;font-size:14px;border-radius:14px}.btn:disabled{opacity:.5;cursor:default}
-.amount{text-align:center;padding:4px 0 2px}.amount .n{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.1}.amount .c{color:#9A9EA5;font-weight:600}
+.amount{text-align:center;padding:4px 0 2px}.amount .n{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.1}.amount .c{color:#9A9EA5;font-weight:600}.amount .n{display:flex;justify-content:center;align-items:center;gap:2px}.amtin{font:inherit;font-size:inherit;font-weight:800;letter-spacing:-.03em;color:var(--ink);background:transparent;border:0;border-bottom:2px dashed var(--line);width:7.5ch;max-width:75%;text-align:center;padding:0;border-radius:0;font-variant-numeric:tabular-nums}.amtin:focus{outline:none;border-bottom-color:var(--primary)}.amount .atip{font-size:12px;color:var(--muted);margin-top:2px}
 .hp{display:inline-flex;margin-top:8px;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px}
 .lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .seg{display:flex;background:#fff;border-radius:14px;padding:3px;align-self:center}
@@ -566,21 +566,24 @@ function vLimits(){
  <div class="acts"><button class="btn g f" data-act="resetLimits">${META.sheetLimits?'Reset to sheet':'Clear limits'}</button><a class="btn p f" href="#home" style="flex:2">Done</a></div>`}
 
 function startAdd(x){
- ui.add=x?{id:x.id,amount:String(Math.round(x.a)),exact:x.a,touched:false,c:x.c,t:x.t,m:x.m||members()[0].id,d:x.d,p:x.p,rule:false}
+ ui.add=x?{id:x.id,amount:String(x.a),exact:x.a,touched:false,c:x.c,t:x.t,m:x.m||members()[0].id,d:x.d,p:x.p,rule:false}
   :{id:null,amount:'',touched:true,c:fallbackCat(),t:'dr',m:META.lastMember&&memberOf(META.lastMember)?META.lastMember:members()[0].id,d:cur===curM()?today:iso(cyc(cur).start),p:'',rule:false}}
-function vAdd(){
- const A=ui.add,amt=A.touched?parseInt(A.amount||'0',10):A.exact,x=A.id?TX.get(A.id):null;
- let hint='',hb='var(--track)',hf='var(--muted)';
+const amtOf=A=>A.touched?Math.round((parseFloat(String(A.amount).replace(/[^\d.]/g,''))||0)*100)/100:A.exact;
+function addHint(A,amt){let hint='',hb='var(--track)',hf='var(--muted)';
  if(A.t==='cr')hint='Money coming in';else if(A.c===XF)hint='Not counted as spending';
  else{const c=catObj(A.c);const spent=catSum(monthTx(mkey(A.d)).filter(y=>y.id!==A.id),A.c);
   if(c&&c.limit){const lf=c.limit-spent-amt;if(lf>=0){hint=`${inr(lf)} left in ${c.name} after this`;hb='var(--primary-soft)';hf='var(--primary)'}else{hint=`Goes ${inr(-lf)} over the ${c.name} limit`;hb='var(--over-soft)';hf='var(--over-ink)'}}
   else hint='No limit set for '+(A.c||'this category')}
+ return{hint,hb,hf}}
+function vAdd(){
+ const A=ui.add,amt=amtOf(A),x=A.id?TX.get(A.id):null;
+ let {hint,hb,hf}=addHint(A,amt);
  const list=A.t==='cr'?[INC,...catNames(),XF]:[...catNames(),XF];
  const keys=['1','2','3','4','5','6','7','8','9','00','0','del'];
  return `
  <header class="top"><a class="ib" href="#${A.id?'list':'home'}" aria-label="Close">${ic('close',20,2.2)}</a><h1 style="font-size:17px;margin:0">${A.id?'Edit transaction':'New expense'}</h1>
   <div class="seg" style="align-self:auto"><button data-act="atype" data-t="dr" class="${A.t==='dr'?'on':''}" aria-pressed="${A.t==='dr'}">Out</button><button data-act="atype" data-t="cr" class="${A.t==='cr'?'on':''}" aria-pressed="${A.t==='cr'}">In</button></div></header>
- <div class="amount"><div class="n num"><span class="c">₹</span>${(amt||0).toLocaleString('en-IN',{maximumFractionDigits:2})}</div><div class="hp" style="background:${hb};color:${hf}">${esc(hint)}</div></div>
+ <div class="amount"><div class="n num"><span class="c">₹</span><input id="aAmt" class="amtin" data-in="amt" inputmode="decimal" autocomplete="off" value="${A.touched?esc(A.amount):amt||''}" placeholder="0" aria-label="Amount"></div>${A.id?'<div class="atip">Click the amount to change it</div>':''}<div class="hp" style="background:${hb};color:${hf}">${esc(hint)}</div></div>
  <div class="lbl">Category</div>
  <div class="cg">${list.map(n=>`<button class="cb ${n===A.c?'on':''}" data-act="acat" data-c="${esc(n)}" aria-pressed="${n===A.c}">${tile(n,'xs')}<span class="x">${esc(n)}</span></button>`).join('')}</div>
  <div class="lbl">${A.t==='cr'?'Received by':'Paid by'}</div>
@@ -730,9 +733,9 @@ const A={
  atype:el=>{const A2=ui.add;A2.t=el.dataset.t;if(A2.t==='cr'&&A2.c!==XF)A2.c=INC;else if(A2.t==='dr'&&A2.c===INC)A2.c=fallbackCat();render()},
  acat:el=>{ui.add.c=el.dataset.c;render()},
  awho:el=>{ui.add.m=el.dataset.m;render()},
- key:el=>{const A2=ui.add,k=el.dataset.k;let a=A2.touched?A2.amount:String(Math.round(A2.exact));A2.touched=true;
-  if(k==='del')a=a.slice(0,-1);else if(k==='00')a=a?a+'00':'';else a=(a==='0'?'':a)+k;A2.amount=a.slice(0,8);render()},
- asave:()=>{const A2=ui.add,a=A2.touched?parseInt(A2.amount||'0',10):A2.exact;
+ key:el=>{const A2=ui.add,k=el.dataset.k;let a=A2.touched?String(A2.amount):'';A2.touched=true;
+  if(k==='del')a=a.slice(0,-1);else if(k==='00')a=a?a+'00':'';else a=(a==='0'?'':a)+k;A2.amount=a.slice(0,10);render()},
+ asave:()=>{const A2=ui.add,a=amtOf(A2);
   if(!a)return toast('Enter an amount first.');if(!A2.d)return toast('Pick a date.');
   const old=A2.id?TX.get(A2.id):null;
   const x={...(old||{n:'',src:'manual',id:'c'+Date.now().toString(36)}),d:A2.d,a:Math.round(a*100)/100,t:A2.t,c:A2.c||fallbackCat(),m:A2.m,p:(A2.p||'').trim().slice(0,40)||(old?.p)||A2.c,r:false};
@@ -805,7 +808,7 @@ app.addEventListener('input',e=>{const t=e.target;
  if(t.id==='q'){ui.q=t.value;fillList();return}
  const k=t.dataset.in;if(!k)return;
  if(k==='paste')ui.paste=t.value;else if(k==='rem')ui.rem=t.checked;
- else if(ui.add){if(k==='rule')ui.add.rule=t.checked;else if(k==='d'){ui.add.d=t.value;}else ui.add[k]=t.value}});
+ else if(ui.add){if(k==='amt'){ui.add.amount=t.value.replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1').replace(/(\.\d\d).*/,'$1').slice(0,11);if(t.value!==ui.add.amount)t.value=ui.add.amount;ui.add.touched=true;const h=addHint(ui.add,amtOf(ui.add)),el=document.querySelector('.amount .hp');if(el){el.textContent=h.hint;el.style.background=h.hb;el.style.color=h.hf}return}if(k==='rule')ui.add.rule=t.checked;else if(k==='d'){ui.add.d=t.value;}else ui.add[k]=t.value}});
 app.addEventListener('change',e=>{const t=e.target;if(t.id==='fcat'){ui.fcat=t.value;fillList()}if(t.dataset.in==='d'&&ui.add)render();if(t.dataset.in==='rem')ui.rem=t.checked;if(t.dataset.in==='rule'&&ui.add)ui.add.rule=t.checked});
 window.addEventListener('hashchange',render);
 function reloadState(){TX.clear();RULES={};META={};loadLocal();render()}
