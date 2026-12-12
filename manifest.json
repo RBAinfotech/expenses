@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Family Expense Tracker",
+  "short_name": "Expenses",
+  "description": "Track family spending, control each category's limit, and bring in bank transactions from Gmail alerts, statements and SMS.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F2EC",
+  "theme_color": "#0E4D43",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Add expense", "url": "./index.html#add", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
+    {"name": "Review bank transactions", "url": "./index.html#review", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
+}
