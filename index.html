@@ -153,6 +153,17 @@ const now=new Date();
 const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
 const monLabel=m=>new Date(+m.slice(0,4),+m.slice(5,7)-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
 const monShort=m=>MN[+m.slice(5,7)-1].replace(/^./,c=>c.toUpperCase());
+const dimOf=(y,mo)=>new Date(y,mo,0).getDate();
+const SD=()=>Math.min(31,Math.max(1,+META.mstart||1));
+function mkey(d){const y=+d.slice(0,4),mo=+d.slice(5,7),day=+d.slice(8,10),S=SD();if(S>1&&day>=Math.min(S,dimOf(y,mo)))return shiftM(d.slice(0,7),1);return d.slice(0,7)}
+const iso=dt=>`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+function cyc(m){const S=SD(),y=+m.slice(0,4),mo=+m.slice(5,7);if(S<=1)return{start:new Date(y,mo-1,1),end:new Date(y,mo-1,dimOf(y,mo))};
+ const p=shiftM(m,-1),py=+p.slice(0,4),pm=+p.slice(5,7);const start=new Date(py,pm-1,Math.min(S,dimOf(py,pm)));const end=new Date(y,mo-1,Math.min(S,dimOf(y,mo))-1);return{start,end}}
+const cycLabel=m=>{const c=cyc(m);const M=i=>MN[i].replace(/^./,x=>x.toUpperCase());return SD()>1?`${c.start.getDate()} ${M(c.start.getMonth())} – ${c.end.getDate()} ${M(c.end.getMonth())}`:''};
+const curM=()=>mkey(today);
+const daysLeft=m=>Math.max(1,Math.round((cyc(m).end-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5)+1);
+const daysIn=m=>Math.round((cyc(m).end-cyc(m).start)/864e5)+1;
+const inKey=(x,key)=>key.length===7?mkey(x.d)===key:mkey(x.d).startsWith(key);
 const shiftM=(m,k)=>{const d=new Date(+m.slice(0,4),+m.slice(5,7)-1+k,1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`};
 const fmtD=d=>new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 const sum=a=>a.reduce((s,x)=>s+x.a,0);
@@ -200,7 +211,7 @@ const MCOL=[{bg:'#F2C46B',fg:'#4A3204'},{bg:'#8FB0EC',fg:'#13305F'},{bg:'#EE93B5
 
 /* ================= state ================= */
 const DEFAULT_CATS=['Family','Chit','Mutual Fund','My Expenses','EMI','Credit Card','Car Service','Others'];
-let TX=new Map(),RULES={},META={},cur=today.slice(0,7),pending=[],deferredInstall=null,lastFile=null;
+let TX=new Map(),RULES={},META={},cur='',pending=[],deferredInstall=null,lastFile=null;
 const ui={period:'month',q:'',fcat:'',rem:true,add:null,paste:'',msg:'',pw:false,busy:''};
 const cats=()=>META.cats;
 const catNames=()=>META.cats.map(c=>c.name);
@@ -448,7 +459,7 @@ function persist(){try{localStorage.setItem(LK,JSON.stringify({tx:[...TX.values(
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 /* ================= money maths ================= */
-const monthTx=m=>[...TX.values()].filter(x=>x.d.startsWith(m));
+const monthTx=m=>[...TX.values()].filter(x=>mkey(x.d)===m);
 const catSum=(L,c)=>sum(L.filter(x=>isExp(x)&&x.c===c));
 const spentOf=L=>sum(L.filter(isExp)),incOf=L=>sum(L.filter(isInc));
 function avgPrev(fn,n=3){const v=[];for(let k=1;k<=12&&v.length<n;k++){const L=monthTx(shiftM(cur,-k));if(L.length)v.push(fn(L))}return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
@@ -457,12 +468,12 @@ function status(spent,limit){if(!limit)return{p:0,txt:spent?inr(spent)+' spent �
  return{p,over,near,txt:over?inr(spent-limit)+' over · '+inr(spent)+' of '+inr(limit):inr(spent)+' of '+inr(limit),col:over?'var(--over-ink)':near?'var(--warn-ink)':'var(--muted)',bar:over?'var(--over)':near?'var(--warn)':'var(--ok)'}}
 function tips(L){
  const T=[],I=incOf(L),S=spentOf(L),B=budget(),pct=v=>Math.round(v*100)+'%';
- const isNow=cur===today.slice(0,7),dim=new Date(+cur.slice(0,4),+cur.slice(5,7),0).getDate(),day=now.getDate();
+ const isNow=cur===curM(),dim=daysIn(cur),day=isNow?dim-daysLeft(cur)+1:dim;
  if(!L.length)return T;
- const cap=B||I;
+ const cap=I||B;
  if(isNow&&cap>0){const dl=dim-day+1,left=cap-S;
-  if(left>0)T.push(['info','Daily limit',`To stay within your ${B?'budget':'income'}, keep spending under ${inr(left/dl)} a day for the next ${dl} day${dl>1?'s':''}.`]);
-  else T.push(['warn',B?'Over budget':'Over income',`You've spent ${inr(-left)} more than your ${B?'monthly budget':'income'} this month. Hold back on everyday spending until next month.`])}
+  if(left>0)T.push(['info','Daily limit',`To stay within your ${I?'income':'budget'}, keep spending under ${inr(left/dl)} a day for the next ${dl} day${dl>1?'s':''}.`]);
+  else T.push(['warn',I?'Over income':'Over budget',`You've spent ${inr(-left)} more than your ${I?'income':'monthly budget'} this month. Hold back on everyday spending until next month.`])}
  cats().forEach(c=>{const v=catSum(L,c.name);if(c.limit&&v>c.limit)T.push(['warn',`${c.name} is over its limit`,`${inr(v)} spent against a ${inr(c.limit)} limit (${inr(v-c.limit)} over).`])});
  const varOf=L2=>sum(L2.filter(x=>isExp(x)&&!isSave(x.c)&&!/emi|loan/i.test(x.c))),A=avgPrev(varOf);
  if(isNow&&A&&day>=10&&day<dim){const Pj=varOf(L)/day*dim;if(Pj>A*1.25&&Pj-A>=1500)T.push(['warn','Spending fast',`At this pace, everyday spending will reach about ${inr(Pj)} this month: ${inr(Pj-A)} more than your usual ${inr(A)}.`])}
@@ -483,12 +494,12 @@ const avatar=(id,cls='')=>{const m=memberOf(id);if(!m)return '';const c=mcol(id)
 function txRow(x){const m=memberOf(x.m);return `<a class="tx" href="#edit/${encodeURIComponent(x.id)}">${tile(x.c,'s')}<span class="b"><span class="nm" style="display:block">${esc(x.p)}${x.r?'<span class="tag">sort</span>':''}</span><span class="meta">${esc(x.c)} · ${fmtD(x.d)}${m&&members().length>1?' · '+esc(m.name):''}${x.src&&x.src!=='cash'&&x.src!=='manual'?' · '+({bank:'statement',sms:'SMS',gmail:'Gmail',pdf:'statement',text:'statement',paste:'pasted'}[x.src]||x.src):''}</span></span><span class="amt num ${x.t==='cr'?'cr':''}">${x.t==='cr'?'+':''}${inr(x.a)}</span></a>`}
 function nav(on){const rv=reviewList().length;const it=(h,n,i,l)=>`<a href="#${h}" class="${on===h?'on':''}">${ic(i,22)}${l}${h==='more'&&rv?`<span class="dot">${rv}</span>`:''}</a>`;
  return `<nav class="nav" aria-label="Main">${it('home','Home','home','Home')}${it('limits','Limits','limits','Limits')}<a href="#add" class="fab" aria-label="Add expense">${ic('plus',26,2.4)}</a>${it('insights','Insights','chart','Insights')}${it('more','More','more','Family')}</nav>`}
-const monthNav=()=>`<span class="mon"><button data-act="mon" data-k="-1" aria-label="Previous month">${ic('l',18,2.2)}</button><span>${esc(monLabel(cur))}</span><button data-act="mon" data-k="1" aria-label="Next month" ${cur>=today.slice(0,7)?'disabled style="opacity:.3"':''}>${ic('r',18,2.2)}</button></span>`;
+const monthNav=()=>`<span class="mon"><button data-act="mon" data-k="-1" aria-label="Previous month">${ic('l',18,2.2)}</button><span>${esc(monLabel(cur))}${SD()>1?`<small style="display:block;font-size:11px;font-weight:500;opacity:.75">${cycLabel(cur)}</small>`:''}</span><button data-act="mon" data-k="1" aria-label="Next month" ${cur>=curM()?'disabled style="opacity:.3"':''}>${ic('r',18,2.2)}</button></span>`;
 
 function vHome(){
- const L=monthTx(cur),ex=L.filter(isExp),out=sum(ex),sv=sum(ex.filter(x=>isSave(x.c))),sp=out-sv,I=incOf(L),B=budget(),isNow=cur===today.slice(0,7);
- const dim=new Date(+cur.slice(0,4),+cur.slice(5,7),0).getDate(),dl=isNow?dim-now.getDate()+1:0;
- const cap=B||I,left=cap-out;
+ const L=monthTx(cur),ex=L.filter(isExp),out=sum(ex),sv=sum(ex.filter(x=>isSave(x.c))),sp=out-sv,I=incOf(L),B=budget(),isNow=cur===curM();
+ const dl=isNow?daysLeft(cur):0;
+ const cap=I||B,left=cap-out;
  const g={};ex.forEach(x=>g[x.c]=(g[x.c]||0)+x.a);
  const segs=Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div style="width:${(v/Math.max(cap,out,1)*100).toFixed(2)}%;background:${colorOf(c).seg}"></div>`).join('');
  const rv=reviewList().length;
@@ -502,13 +513,13 @@ function vHome(){
   <a class="avs" href="#more" aria-label="Family members">${nm.slice(0,4).map(m=>avatar(m.id)).join('')}</a></header>
  <section class="hero" aria-label="This month">
   <div class="row">${monthNav()}${isNow?`<span class="pill">${dl} day${dl>1?'s':''} left</span>`:''}</div>
-  <div class="big"><strong class="num">${inr(sp)}</strong><span>spent${B?' of '+inr(B)+' budget':''}</span></div>
+  <div class="big"><strong class="num">${inr(sp)}</strong><span>spent${META.budgetSet&&B?' of '+inr(B)+' budget':''}</span></div>
   <div class="segbar" role="img" aria-label="Spending by category">${segs}</div>
   <div class="stats">
    <div><div class="k">Income</div><div class="v num">${inr(I)}</div></div>
    <div><div class="k">Saved</div><div class="v num">${inr(sv)}</div><div class="sb">${sv?'Chit, funds…':'–'}</div></div>
    <div><div class="k">${cap?(left<0?'Overspent':'Left to spend'):'Left'}</div><div class="v num" style="${cap&&left<0?'color:#FFC9B3':''}">${cap?inr(Math.abs(left)):'–'}</div>
-    <div class="sb">${!cap?'Add income or limits':left<0?(B?'over budget':'more than income'):isNow?inr(left/dl)+'/day · '+dl+'d':B?'of budget':'of income'}</div></div>
+    <div class="sb">${!cap?'Add income or limits':left<0?(I?'more than income':'over budget'):isNow?inr(left/dl)+'/day · '+dl+'d':I?'of income':'of budget'}</div></div>
   </div>
  </section>
  ${rv?`<a class="alert info" href="#review"><span class="tile xs" style="background:var(--primary-soft);color:var(--primary)">${ic('inbox',17)}</span><span class="t"><b>${rv} bank transaction${rv>1?'s':''}</b> to sort into categories</span><span class="go">Review</span></a>`:''}
@@ -533,6 +544,7 @@ function vLimits(){
   </div>
   <div class="bar"><div style="width:${B?Math.min(100,alloc/B*100):0}%;background:${overA?'#F49A76':'#9BE3C9'}"></div></div>
   <div class="note" style="color:${overA?'#FFC9B3':'var(--onp)'}">${!META.budget?'Budget follows the total of your limits. Type a figure to set it yourself.':overA?inr(alloc-META.budget)+' more than your monthly budget':inr(META.budget-alloc)+' not given to any category · savings buffer'}</div>
+  <div class="wr"><label class="k" for="mst">Month starts on</label><select id="mst" data-change="mstart" style="background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 8px;font:inherit;font-weight:600">${Array.from({length:31},(_,i)=>i+1).map(d=>`<option value="${d}" ${SD()===d?'selected':''} style="color:#000">${d===1?'1st (calendar month)':d+(d===2||d===22?'nd':d===3||d===23?'rd':d===21||d===31?'st':'th')+' (salary cycle)'}</option>`).join('')}</select></div>
   <div class="wr"><span class="k">Warn me at</span><div style="display:flex;gap:6px">${[75,80,90].map(v=>`<button class="chip ${META.warn===v?'on':''}" data-act="warn" data-v="${v}" aria-pressed="${META.warn===v}">${v}%</button>`).join('')}</div></div>
  </section>
  <section class="card" style="gap:8px">
@@ -557,12 +569,12 @@ function vLimits(){
 
 function startAdd(x){
  ui.add=x?{id:x.id,amount:String(Math.round(x.a)),exact:x.a,touched:false,c:x.c,t:x.t,m:x.m||members()[0].id,d:x.d,p:x.p,rule:false}
-  :{id:null,amount:'',touched:true,c:fallbackCat(),t:'dr',m:META.lastMember&&memberOf(META.lastMember)?META.lastMember:members()[0].id,d:cur===today.slice(0,7)?today:cur+'-01',p:'',rule:false}}
+  :{id:null,amount:'',touched:true,c:fallbackCat(),t:'dr',m:META.lastMember&&memberOf(META.lastMember)?META.lastMember:members()[0].id,d:cur===curM()?today:iso(cyc(cur).start),p:'',rule:false}}
 function vAdd(){
  const A=ui.add,amt=A.touched?parseInt(A.amount||'0',10):A.exact,x=A.id?TX.get(A.id):null;
  let hint='',hb='var(--track)',hf='var(--muted)';
  if(A.t==='cr')hint='Money coming in';else if(A.c===XF)hint='Not counted as spending';
- else{const c=catObj(A.c);const spent=catSum(monthTx(A.d.slice(0,7)).filter(y=>y.id!==A.id),A.c);
+ else{const c=catObj(A.c);const spent=catSum(monthTx(mkey(A.d)).filter(y=>y.id!==A.id),A.c);
   if(c&&c.limit){const lf=c.limit-spent-amt;if(lf>=0){hint=`${inr(lf)} left in ${c.name} after this`;hb='var(--primary-soft)';hf='var(--primary)'}else{hint=`Goes ${inr(-lf)} over the ${c.name} limit`;hb='var(--over-soft)';hf='var(--over-ink)'}}
   else hint='No limit set for '+(A.c||'this category')}
  const list=A.t==='cr'?[INC,...catNames(),XF]:[...catNames(),XF];
@@ -587,12 +599,12 @@ function donut(items,total,label){
  return `<div class="donut"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Spending split by category"><circle cx="70" cy="70" r="56" fill="none" stroke="#EEECE6" stroke-width="18"></circle>${arcs}</svg><div class="c"><span>${esc(label)}</span><strong class="num">${inrK(total)}</strong></div></div>`}
 function vInsights(){
  const yr=ui.period==='year',key=yr?cur.slice(0,4):cur;
- const L=[...TX.values()].filter(x=>x.d.startsWith(key)),ex=L.filter(isExp),sp=sum(ex),I=incOf(L);
+ const L=[...TX.values()].filter(x=>inKey(x,key)),ex=L.filter(isExp),sp=sum(ex),I=incOf(L);
  const g={};ex.forEach(x=>g[x.c]=(g[x.c]||0)+x.a);const items=Object.entries(g).sort((a,b)=>b[1]-a[1]);
  const show=items.slice(0,7);if(items.length>7)show.push(['Other categories',items.slice(7).reduce((s,x)=>s+x[1],0)]);
  const series=yr?[5,4,3,2,1,0].map(k=>String(+cur.slice(0,4)-k)):[5,4,3,2,1,0].map(k=>shiftM(cur,-k));
- const vals=series.map(s=>spentOf([...TX.values()].filter(x=>x.d.startsWith(s)))),mx=Math.max(...vals,1);
- const prev=vals[4],chg=prev&&vals[5]?Math.round((vals[5]-prev)/prev*100):null;
+ const vals=series.map(s=>spentOf([...TX.values()].filter(x=>inKey(x,s)))),mx=Math.max(...vals,1);
+ const prev=vals[4],prevN=[...TX.values()].filter(x=>isExp(x)&&inKey(x,series[4])).length,chg=prev&&vals[5]&&prevN>=5&&vals[5]<=prev*4?Math.round((vals[5]-prev)/prev*100):null;
  const pm={};ex.forEach(x=>{const k=memberOf(x.m)?x.m:'_';pm[k]=(pm[k]||0)+x.a});const pl=Object.entries(pm).sort((a,b)=>b[1]-a[1]);const pmx=pl[0]?.[1]||1;
  const py={};ex.forEach(x=>py[x.p]=(py[x.p]||0)+x.a);
  const T=yr?[]:tips(L);
@@ -703,7 +715,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeou
 
 /* ================= actions ================= */
 const A={
- mon:el=>{const k=+el.dataset.k;const n=shiftM(cur,k);if(n>today.slice(0,7))return;cur=n;render()},
+ mon:el=>{const k=+el.dataset.k;const n=shiftM(cur,k);if(n>curM())return;cur=n;render()},
  install:async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice.catch(()=>{});deferredInstall=null;render()},
  warn:el=>{META.warn=+el.dataset.v;persist();render()},
  lim:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,(c.limit||0)+ +el.dataset.d);syncBudget();persist();render()},
@@ -727,7 +739,7 @@ const A={
   const old=A2.id?TX.get(A2.id):null;
   const x={...(old||{n:'',src:'manual',id:'c'+Date.now().toString(36)}),d:A2.d,a:Math.round(a*100)/100,t:A2.t,c:A2.c||fallbackCat(),m:A2.m,p:(A2.p||'').trim().slice(0,40)||(old?.p)||A2.c,r:false};
   if(A2.rule&&x.p){RULES[x.p.toLowerCase()]=x.c;for(const y of TX.values())if(y.p.toLowerCase()===x.p.toLowerCase()){y.c=x.c;y.r=false}}
-  TX.set(x.id,x);META.lastMember=A2.m;persist();ui.add=null;cur=x.d.slice(0,7);
+  TX.set(x.id,x);META.lastMember=A2.m;persist();ui.add=null;cur=mkey(x.d);
   toast(old?'Saved':`Saved ${inr(x.a)} in ${x.c}`);location.hash=old?'#list':'#home'},
  adel:el=>{if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again to delete';setTimeout(()=>{if(el.isConnected){el.dataset.sure='';el.textContent='Delete'}},3000);return}
   TX.delete(ui.add.id);persist();ui.add=null;toast('Deleted');location.hash='#list'},
@@ -751,11 +763,12 @@ const A={
   preview(sms.length?sms:t.includes('\t')?(parseTable(parseCSV(t),'paste')||parseText(t,'paste')):parseText(t,'paste'))},
  saveImp:()=>{const sel=pending.filter(x=>x.on);if(!sel.length)return;
   sel.forEach(x=>{const {st,on,...y}=x;y.m=META.bankMember||members()[0].id;TX.set(y.id,y)});persist();
-  cur=sel.map(x=>x.d).sort().pop().slice(0,7);pending=[];ui.paste='';
+  cur=mkey(sel.map(x=>x.d).sort().pop());pending=[];ui.paste='';
   const rv=sel.filter(x=>x.r).length;setMsg(`Saved ${sel.length} transactions.`);toast(`Saved ${sel.length}${rv?` · ${rv} to sort`:''}`);location.hash=rv?'#review':'#home';render()},
  bkDl:()=>{dl(`family-expenses-backup-${today}.json`,JSON.stringify({app:'rba-expense-tracker',v:3,tx:[...TX.values()],rules:RULES,meta:{...META,gmail:{...META.gmail}}}),'application/json');META.backup=Date.now();persist();render();toast('Backup downloaded')}
 };
 const CH={
+ mstart:el=>{META.mstart=+el.value||1;cur=curM();persist();render();toast(SD()>1?`Months now run ${cycLabel(cur)}`:'Months now follow the calendar')},
  budget:el=>{const v=Math.max(0,Math.round(+el.value||0));META.budget=v;META.budgetSet=v>0;persist();render()},
  limset:el=>{const c=cats()[+el.dataset.i];c.limit=Math.max(0,Math.round(+el.value||0));syncBudget();persist();render()},
  cname:el=>{const c=cats()[+el.dataset.i],nn=el.value.trim().replace(/\s+/g,' ').slice(0,30),err=badName(nn,c.name);
@@ -804,13 +817,13 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredIns
 window.addEventListener('appinstalled',()=>{deferredInstall=null;toast('Installed. Open it from your home screen.');render()});
 
 /* ================= start ================= */
-loadLocal();
+loadLocal();cur=curM();
 try{navigator.storage?.persist?.()}catch(e){}
 function addShared(text){
  const list=finish(parseSMSList(text));
  if(!list.length){ui.paste=text;setMsg("Couldn't read that message. Check it, then tap Read pasted text.");location.hash='#more';return}
  let added=0;list.forEach(x=>{if(!TX.has(x.id)){TX.set(x.id,x);added++}});persist();
- const x=list[0];cur=x.d.slice(0,7);location.hash=x.r?'#review':'#home';
+ const x=list[0];cur=mkey(x.d);location.hash=x.r?'#review':'#home';
  toast(added?`Added ${inr(x.a)} · ${x.p}${x.r?'. Choose a category.':' → '+x.c}`:'That SMS was already added')}
 const sp=new URLSearchParams(location.search),shared=[sp.get('title'),sp.get('text'),sp.get('url')].filter(Boolean).join('\n');
 if(shared){history.replaceState(null,'',location.pathname+(location.hash||''));addShared(shared)}
